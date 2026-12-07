@@ -29,5 +29,18 @@
     "expérience : 16 clients, débit (par s)": 7110,
     "expérience : 32 clients, p95 (ms)": 7.607,
     "expérience : 32 clients, débit (par s)": 7714
+  },
+  "etape 3": {
+    "fiche depuis MongoDB, 16 clients, p95 (ms)": 4.856,
+    "fiche depuis le cache, 16 clients, p95 (ms)": 1.942,
+    "fiche depuis MongoDB, 16 clients, débit (par s)": 6042,
+    "fiche depuis le cache, 16 clients, débit (par s)": 15228,
+    "durée d'affichage d'un tarif périmé (s), cache de 10 s": 10.0,
+    "octets par événement dans Redis": 38,
+    "un an d'historique en mémoire (Go)": 413,
+    "expérience : tarif périmé avec un cache de 2 s (s)": 2.0,
+    "expérience : tarif périmé avec un cache de 5 s (s)": 5.0,
+    "expérience : tarif périmé avec un cache de 10 s (s)": 10.1,
+    "expérience : tarif périmé avec un cache de 30 s (s)": 30.0
   }
 }
