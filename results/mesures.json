@@ -10,5 +10,24 @@
     "expérience : EAV à 2 critère(s), médiane (ms)": 3.034,
     "expérience : EAV à 3 critère(s), médiane (ms)": 4.251,
     "expérience : EAV à 4 critère(s), médiane (ms)": 1.995
+  },
+  "etape 2": {
+    "location naïve : locations confirmées pour 10 unités": 46,
+    "location atomique : locations confirmées pour 10 unités": 10,
+    "lecture d'une fiche, 1 client, p95 (ms)": 1.002,
+    "lecture d'une fiche, 16 clients, p95 (ms)": 4.217,
+    "lecture d'une fiche, 16 clients, débit (par s)": 6590,
+    "expérience : 1 clients, p95 (ms)": 0.992,
+    "expérience : 1 clients, débit (par s)": 1906,
+    "expérience : 2 clients, p95 (ms)": 1.345,
+    "expérience : 2 clients, débit (par s)": 2675,
+    "expérience : 4 clients, p95 (ms)": 1.532,
+    "expérience : 4 clients, débit (par s)": 4002,
+    "expérience : 8 clients, p95 (ms)": 2.084,
+    "expérience : 8 clients, débit (par s)": 5496,
+    "expérience : 16 clients, p95 (ms)": 3.787,
+    "expérience : 16 clients, débit (par s)": 7110,
+    "expérience : 32 clients, p95 (ms)": 7.607,
+    "expérience : 32 clients, débit (par s)": 7714
   }
 }
