@@ -14,7 +14,7 @@ Pour chaque étape : la mesure obtenue (reprise de `results/mesures.json`), la l
 | 4 | Cassandra | Écriture de 100 000 pages vues à 2 370 événements/s. Les 20 dernières pages d'un client en 3,22 ms. « Qui a regardé l'équipement 7 » est refusée, et prend 69,4 ms avec ALLOW FILTERING. Avec un nœud arrêté : ONE répond (2,42 ms), QUORUM répond (4,07 ms), ALL échoue. | Cassandra encaisse beaucoup d'écritures et continue de répondre quand un nœud tombe. Mais une table ne sert qu'une requête : sans la clé de partition, la requête est refusée ou lit toute la table, et il n'y a pas de jointure. On ne peut donc pas suivre des liens client → équipement → client pour faire des recommandations. | Neo4j enregistre directement les liens entre clients et équipements : on peut les suivre sur plusieurs sauts rapidement. |
 | 5 | Neo4j | Recommandation à 2 sauts : 7,4 ms en Cypher contre 37,8 ms en SQL. À 3 sauts : 28,9 ms contre 1 247 ms. Pour « ponceuse pour la terrasse », le nom trouve 50 équipements dont 21 pour la terrasse, et 337 équipements pour la terrasse sont introuvables par le nom. | Le graphe est très rapide pour les recommandations, mais il ne trouve que ce qui est relié ou ce qui contient le bon mot. Quelqu'un qui cherche « ponceuse pour la terrasse » ne trouve pas les nettoyeurs haute pression, alors qu'ils servent aussi à ça. | Une base vectorielle compare le sens des mots et pas les mots eux-mêmes : elle permet trouver des équipements utiles même s'ils n'ont aucun mot en commun avec la recherche. |
 | 6 | pgvector | ef_search = 320 (le plus grand testé), rappel@10 = 0,81 : l'objectif de 0,95 n'est pas atteint. MRR par mots / sens / fusion : mots-clés 1,0 / 0,5 / 1,0 ; intention 0,62 / 0,77 / 0,88 ; référence 1,0 / 0,0 / 0,88. | La recherche par le sens trouve des équipements à partir d'une intention, même sans mot commun. Mais elle ne sait pas retrouver une référence exacte (MRR 0), et l'index HNSW est approché : il rate une partie des vrais voisins (rappel de 0,81 seulement). Aucune méthode n'est bonne partout. | On combine les deux recherches (fusion), et chaque donnée reste dans la base qui lui convient. Il reste à faire travailler toutes ces bases ensemble pendant une location : c'est l'assemblage. |
-| 7 | Assemblage | | | |
+| 7 | Assemblage | Une location de 2 articles : 40,6 ms en version directe, 32,4 ms en version fiable. Panne du graphe pendant 7 locations sur 20 : en directe, 7 clients voient une erreur et 24 incohérences restent ; en fiable, aucune erreur, 7 événements en attente, 36 incohérences pendant la panne et 0 après le rattrapage (227 ms). | Il n'y a pas de transaction qui couvre les quatre bases. En version directe, si le graphe tombe, le client voit une erreur alors que sa réservation est passée, et les bases restent en désaccord. La boîte d'envoi règle ça, mais les bases ne sont d'accord qu'après le rattrapage. | Chaque donnée est maintenant dans la base qui lui convient, et l'assemblage résiste aux pannes : il reste à choisir l'architecture finale. |
 
 **Conditions de mesure** (machine, mémoire donnée à Docker, nombre de clients simultanés, autres programmes ouverts) :
 
@@ -42,7 +42,7 @@ C'est un compromis : un cache long soulage MongoDB mais affiche un mauvais tarif
 On créé une deuxième table, `consultations_par_equipement`, avec l'équipement comme clé de partition, et on l'a remplie avec les même 100 000 consultations.
 Pour savoir qui a consulté l'équipement 7, elle répond en 3,15 ms, contre 117,04 ms avec "ALLOW FILTERING" sur la première table, soit environ 37 fois plus vite. 
 Avec la nouvelle table, Cassandra ne lit qu'une partie, avec ALLOW FILTERING, elle doit parcourir toute la table sur tous les nœuds. Le temps d'ALLOW FILTERING varie aussi beaucoup d'une mesure à l'autre (69 ms lors de la première mesure, 117 ms ici), parce qu'il dépend de toute la table et de l'état des trois nœuds, alors que la table dédiée reste stable autour de 3 ms.
-Conséquence : chaque consultation est écrite deux fois. La deuxième écriture a pris 27,27 s (3 667 événements/s), donc le temps d'écriture total est à peu près doublé. 
+Conséquence : chaque consultation est écrite deux fois. La deuxième écriture a pris 27,27 s (3 667 événements/s), dnc le temps d'écriture total est à peu près doublé. 
 En Cassandra, c'est la méthode normale : on crée une table par requête et on accepte de dupliquer les données, car les écritures sont rapides.
 
 ### Étape 5 · Neo4j
@@ -60,7 +60,9 @@ J'ai testé trois requêtes, une de chaque type, en regardant les 5 premiers ré
 
 
 ### Étape 7 · Assemblage
-
+on fait durer la panne du graphe pendant 3, 7 puis 15 locations sur 20, avec la location fiable.
+Il restait à chaque fois exactement autant d'événements en attente que de locations faites pendant la panne : 3, 7 et 15. Le rattrapage avec propager() a pris 143 ms, 170 ms puis 466 ms.
+C'est logique car chaque location faite pendant la panne laisse un événement dans la boîte d'envoi, et propager() doit ensuite les traiter un par un. Plus la panne dure, plus il y a de retard à rattraper, et pendant ce temps les recommandations ne tiennent pas compte de ces locations. Mais aucune location n'est perdue et aucun client ne voit d'erreur.
 
 ## Questions de l'étape 4
 
@@ -71,10 +73,23 @@ J'ai testé trois requêtes, une de chaque type, en regardant les 5 premiers ré
 
 ## Questions de l'étape 7
 
-- Pourquoi PostgreSQL passe-t-il en premier, et pourquoi l'événement est-il écrit dans la même transaction que la réservation ?
-- Pendant la panne du graphe, que voit le client avec la location directe, et avec la location fiable ? Combien de désaccords restent dans chaque cas ?
-- Qu'est-ce qui rend chaque effet de `propager()` rejouable ? Que se passerait-il sans cela ?
-- Que garantit la boîte d'envoi, et que ne garantit-elle pas ? Pourquoi ne pas faire une seule transaction sur les quatre bases ?
+- **Pourquoi PostgreSQL passe-t-il en premier, et pourquoi l'événement est-il écrit dans la même transaction que la réservation ?**
+C'est Postgre qui vérifie s'il reste assez d'unités, donc c'est lui qui décide si la location a lieu ou non. Si on commençait par les autres bases, on pourrait par exemple ajouter la location dans le graphe, puis se rendre compte qu'il n'y a plus de stock. On aurait alors une location qui n'existe pas.
+Pour l'évenement, l'idée est que la réservation et l'evenement soient enregistré en même temps. Si on l'écrivait juste après, et qu'une panne arrivait entre les deux, la réservation serait passée mais les autres bases ne seraient jamais au courant.
+
+- **Pendant la panne du graphe, que voit le client avec la location directe, et avec la location fiable ? Combien de désaccords restent dans chaque cas ?**
+En location directe, 7 clients sur 20 ont eu une erreur, alors que leur réservation était bien passée. Après la panne, il restait 24 incohérences, et rien ne venait les corriger.
+En location fiable, aucun client n'a eu d'erreur. Pendant la panne, il y avait 36 incohérences, mais après propager() il n'en restait plus aucune.
+
+- **Qu'est-ce qui rend chaque effet de propager() rejouable ? Que se passerait-il sans cela ?**
+Certains effets ne posent pas de problème si on les refait : supprimer une fiche du cache, ou réécrire la même ligne dans Cassandra.
+Pour le graphe, j'ai utilisé MERGE au lieu de CREATE, sinon on créerait la même relation deux fois. Pour le classement, c'est plus compliqué, car zincrby ajoute au score à chaque fois. J'ai donc gardé dans un ensemble Redis les réservations déjà comptées.
+Sans ça, si un événement était rejoué après une panne, une location compterait deux fois dans le classement, et le graphe aurait des relations en double.
+
+- **Que garantit la boîte d'envoi, et que ne garantit-elle pas ? Pourquoi ne pas faire une seule transaction sur les quatre bases ?**
+Avec la boîte d'envoi, on ne perd aucune location : l'événement est enregistré en même temps que la réservation, et il finira par être appliqué aux autres bases. Toutes les bases finissent donc par être d'accord.
+Mais pas tout de suite : pendant une panne, le graphe a du retard, et les recommandations ne tiennent pas compte des dernières locations.
+On ne peut pas faire une seule transaction sur les quatre bases, parce qu'elles ne savent pas travailler ensemble de cette façon. Et même si c'était possible, il suffirait qu'une base tombe en panne pour bloquer toutes les locations.
 
 ## Architecture finale
 
