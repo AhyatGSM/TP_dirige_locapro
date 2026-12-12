@@ -56,5 +56,17 @@
     "lecture ONE, 2 nœuds en service": "répond (2.417 ms)",
     "lecture QUORUM, 2 nœuds en service": "répond (4.07 ms)",
     "lecture ALL, 2 nœuds en service": "ÉCHEC (Unavailable)"
+  },
+  "etape 5": {
+    "2 sauts, Cypher (ms)": 7.37,
+    "2 sauts, SQL (ms)": 37.784,
+    "3 sauts, Cypher (ms)": 28.937,
+    "3 sauts, SQL (ms)": 1247.476,
+    "« ponceuse pour la terrasse » : équipements pour la terrasse parmi 50 trouvés par le nom": 21,
+    "équipements pour la terrasse introuvables par le nom": 337,
+    "expérience : équipement très loué, Cypher (ms)": 8.317,
+    "expérience : équipement très loué, SQL (ms)": 37.66,
+    "expérience : équipement peu loué, Cypher (ms)": 4.347,
+    "expérience : équipement peu loué, SQL (ms)": 40.279
   }
 }

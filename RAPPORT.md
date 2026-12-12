@@ -1,6 +1,6 @@
 # Rapport · Projet TP dirigé LocaPro
 
-**Étudiant :** <AhyatGSM> Ahyat GUESSOUM - INFO 4A -FISE
+**Étudiant :** login: ahyat - Ahyat GUESSOUM - INFO 4A -FISE
 
 Pour chaque étape : la mesure obtenue (reprise de `results/mesures.json`), la limite constatée, et pourquoi passer à la base suivante. Deux ou trois phrases suffisent ; c'est le raisonnement qui est évalué.
 
@@ -12,7 +12,7 @@ Pour chaque étape : la mesure obtenue (reprise de `results/mesures.json`), la l
 | 2 | MongoDB | Location naïve : 46 locations confirmées pour 10 unités (cas de surréservation) ; location atomique : 10. Lecture d'une fiche : p95 de 1,0 ms avec 1 client, 4,2 ms avec 16 clients, pour 6590 lectures/s. | Le document règle le problème du modèle, et la mise à jour conditionnelle évite la surréservation. Mais sous charge, la latence monte (p95 multiplié par 4 à 16 clients) : chaque lecture repasse par le serveur alors que les fiches populaires ne changent pas. | Redis garde les fiches populaires et les paniers en mémoire : on a une lecture plus rapide, et les paniers expirent tout seuls. |
 | 3 | Redis | À 16 clients : p95 de 1,94 ms depuis le cache contre 4,86 ms depuis MongoDB, et 15 228 lectures/s contre 6 042. Un tarif modifié reste périmé 10 s avec un cache de 10 s. Historique : 38 octets par événement, soit 413 Go pour un an, pour 8 Go de mémoire sur ma machine. | Redis est rapide car tout est en mémoire, mais tout doit tenir dans la mémoire d'une machine : un an d'historique (413 Go) ne rentre pas. Un cache peut aussi afficher une valeur périmée jusqu'à son expiration. | Cassandra écrit sur disque et répartit les données sur plusieurs machines : elle peut stocker un très gros volume d'événements, et continue de marcher si une machine tombe. Et résous donc le problème de volume de données |
 | 4 | Cassandra | Écriture de 100 000 pages vues à 2 370 événements/s. Les 20 dernières pages d'un client en 3,22 ms. « Qui a regardé l'équipement 7 » est refusée, et prend 69,4 ms avec ALLOW FILTERING. Avec un nœud arrêté : ONE répond (2,42 ms), QUORUM répond (4,07 ms), ALL échoue. | Cassandra encaisse beaucoup d'écritures et continue de répondre quand un nœud tombe. Mais une table ne sert qu'une requête : sans la clé de partition, la requête est refusée ou lit toute la table, et il n'y a pas de jointure. On ne peut donc pas suivre des liens client → équipement → client pour faire des recommandations. | Neo4j enregistre directement les liens entre clients et équipements : on peut les suivre sur plusieurs sauts rapidement. |
-| 5 | Neo4j | | | |
+| 5 | Neo4j | Recommandation à 2 sauts : 7,4 ms en Cypher contre 37,8 ms en SQL. À 3 sauts : 28,9 ms contre 1 247 ms. Pour « ponceuse pour la terrasse », le nom trouve 50 équipements dont 21 pour la terrasse, et 337 équipements pour la terrasse sont introuvables par le nom. | Le graphe est très rapide pour les recommandations, mais il ne trouve que ce qui est relié ou ce qui contient le bon mot. Quelqu'un qui cherche « ponceuse pour la terrasse » ne trouve pas les nettoyeurs haute pression, alors qu'ils servent aussi à ça. | Une base vectorielle compare le sens des mots et pas les mots eux-mêmes : elle permet trouver des équipements utiles même s'ils n'ont aucun mot en commun avec la recherche. |
 | 6 | pgvector | | | |
 | 7 | Assemblage | | | |
 
@@ -46,6 +46,9 @@ Conséquence : chaque consultation est écrite deux fois. La deuxième écriture
 En Cassandra, c'est la méthode normale : on crée une table par requête et on accepte de dupliquer les données, car les écritures sont rapides.
 
 ### Étape 5 · Neo4j
+J'ai comparé la recommandation en Cypher et en SQL pour l'équipement le plus loué (18180) et pour un équipement peu loué (n° 7).
+Pour l'équipement très loué : 8,32 ms en Cypher et 37,66 ms en SQL. Pour l'équipement peu loué : 4,35 ms en Cypher et 40,28 ms en SQL.
+Cypher est deux fois plus lent pour l'équipement très loué, parce qu'il a beaucoup plus de clients, donc beaucoup plus de liens à suivre. SQL met à peu près le même temps dans les deux cas : il doit parcourir et joindre une grande partie de la table, quel que soit l'équipement de départ. Le graphe profite donc beaucoup plus des équipements peu loués. Pour un équipement loué par énormément de clients, le parcours dans le graphe finirait par ralentir aussi.
 
 ### Étape 6 · pgvector
 
@@ -54,8 +57,10 @@ En Cassandra, c'est la méthode normale : on crée une table par requête et on 
 
 ## Questions de l'étape 4
 
-- Avec N = 3, quels couples (R, W) garantissent de relire la dernière écriture ?
-- Pourquoi `QUORUM` survit-il à la panne d'un nœud, et pas `ALL` ?
+- **Avec N = 3, quels couples (R, W) garantissent de relire la dernière écriture ?**
+ Il faut que R + W soit plus grand que 3. Les couples possibles sont donc (1, 3), (2, 2), (2, 3), (3, 1), (3, 2) et (3, 3). Dans ce cas, parmi les copies qu'on lit, il y en a forcément au moins une qui a reçu la dernière écriture. Le couple le plus utilisé est (2, 2), c'est-à-dire QUORUM pour lire et pour écrire.
+- **Pourquoi QUORUM survit-il à la panne d'un nœud, et pas ALL ?**
+ QUORUM a besoin de 2 copies sur 3. Quand un nœud est arrêté, il en reste 2, donc la lecture fonctionne encore (4,07 ms dans mon test). ALL a besoin des 3 copies : s'il en manque une, la lecture échoue. C'est ce que j'ai observé : ALL a renvoyé « Unavailable ».
 
 ## Questions de l'étape 7
 
