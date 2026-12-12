@@ -68,5 +68,77 @@
     "expérience : équipement très loué, SQL (ms)": 37.66,
     "expérience : équipement peu loué, Cypher (ms)": 4.347,
     "expérience : équipement peu loué, SQL (ms)": 40.279
+  },
+  "etape 6": {
+    "ef_search choisi": 320,
+    "rappel@10 à ce réglage": 0.812,
+    "MRR · mots · mots-clés": 1.0,
+    "MRR · mots · intention": 0.62,
+    "MRR · mots · référence": 1.0,
+    "MRR · sens · mots-clés": 0.5,
+    "MRR · sens · intention": 0.77,
+    "MRR · sens · référence": 0.0,
+    "MRR · fusion · mots-clés": 1.0,
+    "MRR · fusion · intention": 0.88,
+    "MRR · fusion · référence": 0.88,
+    "expérience : « tronçonneuse thermique » (mots-clés), 5 premiers par mots / sens / fusion": {
+      "mots": [
+        332,
+        437,
+        809,
+        879,
+        1142
+      ],
+      "sens": [
+        10164,
+        8959,
+        17644,
+        6382,
+        10106
+      ],
+      "fusion": [
+        332,
+        10164,
+        437,
+        8959,
+        809
+      ]
+    },
+    "expérience : « nettoyer la façade de ma maison » (intention), 5 premiers par mots / sens / fusion": {
+      "mots": [],
+      "sens": [
+        19916,
+        19548,
+        5064,
+        10342,
+        11147
+      ],
+      "fusion": [
+        19916,
+        19548,
+        5064,
+        10342,
+        11147
+      ]
+    },
+    "expérience : « VK-982 » (référence), 5 premiers par mots / sens / fusion": {
+      "mots": [
+        1234
+      ],
+      "sens": [
+        14641,
+        12049,
+        9088,
+        637,
+        14958
+      ],
+      "fusion": [
+        1234,
+        14641,
+        12049,
+        9088,
+        637
+      ]
+    }
   }
 }
